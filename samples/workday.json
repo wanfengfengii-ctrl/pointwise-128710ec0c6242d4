@@ -1,0 +1,71 @@
+{
+  "steps": [
+    {
+      "name": "create", "method": "POST", "path": "/runs", "status": 201,
+      "body": {"run": "workday", "name": "广播剧走排", "seats": ["A", "B"]},
+      "expected": {"run": "workday", "phase": "preparing", "seats": ["A", "B"]}
+    },
+    {
+      "name": "draft", "method": "POST", "path": "/runs/workday/drafts", "status": 201,
+      "body": {"line": "L", "source": "A", "target": "B", "gain": 2},
+      "expected": {"revision": 1, "lines": [{"line": "L", "source": "A", "target": "B", "gain": 2}]}
+    },
+    {
+      "name": "preview", "method": "POST", "path": "/runs/workday/previews", "status": 201,
+      "body": {"revision": 1, "inputs": {"A": 70, "B": 1}},
+      "expected": {
+        "preview": 1, "revision": 1,
+        "seats": [{"seat": "A", "total": 70, "output": 70}, {"seat": "B", "total": 141, "output": 127}],
+        "contributions": [{"line": "L", "source": "A", "target": "B", "value": 140}]
+      }
+    },
+    {
+      "name": "issue", "method": "POST", "path": "/runs/workday/scores", "status": 201,
+      "body": {"score": "S", "preview": 1},
+      "expected": {
+        "score": {
+          "run": "workday", "score": "S", "revision": 1, "preview": 1, "seats": ["A", "B"],
+          "lines": [{"line": "L", "source": "A", "target": "B", "gain": 2}]
+        }
+      }
+    },
+    {
+      "name": "open", "method": "POST", "path": "/runs/workday/open", "status": 200,
+      "body": {"score": "S"}, "expected": {"phase": "rehearsing", "nextTick": 1}
+    },
+    {
+      "name": "take1", "method": "POST", "path": "/runs/workday/ticks", "status": 200,
+      "body": {"tick": 1, "inputs": {"A": 70, "B": 1}},
+      "expected": {
+        "tick": 1, "score": "S", "inputs": {"A": 70, "B": 1},
+        "seats": [{"seat": "A", "total": 70, "output": 70}, {"seat": "B", "total": 141, "output": 127}]
+      }
+    },
+    {
+      "name": "replay1", "method": "POST", "path": "/runs/workday/ticks", "status": 200, "reopen": true,
+      "body": {"tick": 1, "inputs": {"B": 1, "A": 70}},
+      "expected": {"tick": 1, "score": "S"}
+    },
+    {
+      "name": "take2", "method": "POST", "path": "/runs/workday/ticks", "status": 200,
+      "body": {"tick": 2, "inputs": {"A": 15, "B": 0}},
+      "expected": {
+        "tick": 2, "score": "S",
+        "seats": [{"seat": "A", "total": 15, "output": 15}, {"seat": "B", "total": 30, "output": 30}]
+      }
+    },
+    {
+      "name": "close", "method": "POST", "path": "/runs/workday/close", "status": 201,
+      "body": {"close": "R"},
+      "expected": {
+        "close": "R", "run": "workday", "score": "S", "firstTick": 1, "lastTick": 2,
+        "takes": [{"tick": 1, "score": "S"}, {"tick": 2, "score": "S"}],
+        "seats": [{"seat": "A", "peak": 70, "clippedTicks": 0}, {"seat": "B", "peak": 127, "clippedTicks": 1}]
+      }
+    },
+    {
+      "name": "readReview", "method": "GET", "path": "/reviews/R", "status": 200, "reopen": true,
+      "expected": {"close": "R", "score": "S", "firstTick": 1, "lastTick": 2}
+    }
+  ]
+}
