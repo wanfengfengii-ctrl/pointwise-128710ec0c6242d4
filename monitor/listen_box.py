@@ -3,6 +3,7 @@ from copy import deepcopy
 from http.server import ThreadingHTTPServer
 from threading import Lock
 
+from monitor.listen_play import MODES, decode_material, parse_record, play
 from session.http import RehearsalHandler
 from session.lifecycle import RehearsalError
 
@@ -13,21 +14,59 @@ class SlotMemory:
             raise ValueError("capacity must be positive")
         self.capacity = capacity
         self._lock = Lock()
-        self._record = None
+        self._loaded = None
 
-    def replace(self, slots, metadata):
-        if not isinstance(slots, list) or any(type(value) is not int for value in slots):
-            raise RehearsalError(400, "invalid_slots")
-        if not isinstance(metadata, dict):
-            raise RehearsalError(400, "invalid_slot_metadata")
+    def install(self, record, material):
+        slots = record["bundle"]["slots"]
         if len(slots) > self.capacity:
             raise RehearsalError(409, "slot_capacity_exceeded")
         with self._lock:
-            self._record = (tuple(slots), deepcopy(metadata))
+            self._loaded = (deepcopy(record), material)
 
     def snapshot(self):
         with self._lock:
-            return deepcopy(self._record)
+            return deepcopy(self._loaded)
+
+
+def load_record(memory, body):
+    record = parse_record(body)
+    material = decode_material(record)
+    memory.install(record, material)
+    return {
+        "run": record["run"],
+        "pack": record["pack"],
+        "tick": record["tick"],
+        "score": record["score"],
+    }
+
+
+def listen(memory, body):
+    if not isinstance(body, dict):
+        raise RehearsalError(400, "expected_json_object")
+    run = body.get("run")
+    pack = body.get("pack")
+    mode = body.get("mode")
+    if not isinstance(run, str) or not run.strip() or "\x00" in run:
+        raise RehearsalError(400, "invalid_run")
+    if not isinstance(pack, str) or not pack.strip() or "\x00" in pack:
+        raise RehearsalError(400, "invalid_pack")
+    if not isinstance(mode, str) or mode not in MODES:
+        raise RehearsalError(400, "invalid_listen_mode")
+    loaded = memory.snapshot()
+    if loaded is None:
+        raise RehearsalError(404, "pack_not_loaded")
+    record, material = loaded
+    if record["run"] != run or record["pack"] != pack:
+        raise RehearsalError(404, "pack_not_loaded")
+    outputs = play(material, mode)
+    return {
+        "run": record["run"],
+        "pack": record["pack"],
+        "tick": record["tick"],
+        "score": record["score"],
+        "mode": mode,
+        "outputs": outputs,
+    }
 
 
 class BoxHandler(RehearsalHandler):
@@ -46,6 +85,11 @@ class BoxHandler(RehearsalHandler):
         raise RehearsalError(404, "route_not_found")
 
     def _post(self):
+        path = self._path()
+        if path == ["load"]:
+            return 200, load_record(self.memory, self._body())
+        if path == ["listen"]:
+            return 200, listen(self.memory, self._body())
         raise RehearsalError(404, "route_not_found")
 
 

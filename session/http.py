@@ -8,6 +8,7 @@ from draft.preview import create_preview
 from draft.revisions import apply_revision
 from issue.eligibility import issue_score
 from monitor.intake import submit_tick
+from monitor.listen_packs import issue_listen_pack
 from review.archive import get_review
 from review.closing import close_run
 from session.lifecycle import RehearsalError
@@ -95,6 +96,8 @@ class RehearsalHandler(BaseHTTPRequestHandler):
         if len(path) == 3 and path[0] == 'runs' and path[1] and path[2] in RUN_ACTIONS:
             status, handler = RUN_ACTIONS[path[2]]
             return status, handler(db, path[1], self._body())
+        if len(path) == 3 and path[0] == 'runs' and path[1] and path[2] == 'listen-packs':
+            return 201, issue_listen_pack(db, path[1], self._body(), self.listen_slots)
         raise RehearsalError(404, 'route_not_found')
 
     def _get(self, db):

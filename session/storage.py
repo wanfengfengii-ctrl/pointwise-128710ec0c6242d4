@@ -71,6 +71,15 @@ CREATE TABLE IF NOT EXISTS reviews (
     record TEXT NOT NULL,
     FOREIGN KEY (run_id, score_id) REFERENCES signed_scores (run_id, score_id)
 );
+CREATE TABLE IF NOT EXISTS listen_packs (
+    run_id TEXT NOT NULL REFERENCES runs (run_id),
+    pack_id TEXT NOT NULL,
+    tick INTEGER NOT NULL CHECK (tick > 0),
+    request TEXT NOT NULL,
+    record TEXT NOT NULL,
+    PRIMARY KEY (run_id, pack_id),
+    FOREIGN KEY (run_id, tick) REFERENCES takes (run_id, tick)
+);
 COMMIT;
 '''
 
